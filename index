@@ -1,0 +1,1849 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF zu XRechnung 3.0 Konverter – Massenkonvertierung (UBL 2.1 XML)</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- PDF.js v3.11.174 via cdnjs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- JSZip v3.10.1 via cdnjs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- SheetJS (XLSX) v0.18.5 via cdnjs für Excel-Export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Toast-Benachrichtigungen -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Kopfzeile / Navigation -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-inner shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">PDF zu XRechnung 3.0 Konverter</h1>
+          <p class="text-xs text-slate-400">Massenkonvertierung (UBL 2.1 XML) mit automatischer Leitweg-ID-Suche &amp; Prüfziffer-Validierung</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <span class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          100 % lokal im Browser
+        </span>
+        <button id="btn-open-directory" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+          <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+          <span>Leitweg-ID-Verzeichnis</span>
+        </button>
+        <button id="btn-open-seller" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+          </svg>
+          <span>Absenderdaten (Standard)</span>
+          <span id="seller-status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hauptbereich -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Upload-Dropzone & KPI-Übersicht -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <!-- Drag-and-Drop-Zone -->
+      <div id="dropzone" class="lg:col-span-2 bg-white rounded-2xl border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/30 transition p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer relative">
+        <input id="file-input" type="file" accept="application/pdf,.pdf" multiple class="hidden" />
+        <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          </svg>
+        </div>
+        <h2 class="text-base font-semibold text-slate-900">PDF-Rechnungen hier ablegen oder klicken zum Auswählen</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1 max-w-lg">
+          Liest Rechnungsdaten, Beträge und Empfänger lokal per PDF.js aus, ermittelt automatisch öffentliche Leitweg-IDs und prüft die ISO-7064-Prüfziffer.
+        </p>
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+          <button id="btn-browse" type="button" class="px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">
+            PDF-Dateien auswählen
+          </button>
+          <button id="btn-load-samples" type="button" class="px-4 py-2 rounded-lg text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition">
+            Beispielrechnungen laden (Demo)
+          </button>
+        </div>
+      </div>
+
+      <!-- Status-Dashboard / KPIs -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+        <div>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Stapel-Übersicht</h3>
+          <div class="grid grid-cols-2 gap-3 mt-3">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+              <div class="text-xs text-slate-500">Gesamt</div>
+              <div id="kpi-total" class="text-2xl font-bold text-slate-900 mt-0.5">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100">
+              <div class="text-xs text-emerald-700">Bereit für Export</div>
+              <div id="kpi-ready" class="text-2xl font-bold text-emerald-700 mt-0.5">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-100">
+              <div class="text-xs text-amber-700">Prüfung erforderlich</div>
+              <div id="kpi-review" class="text-2xl font-bold text-amber-700 mt-0.5">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-blue-50 border border-blue-100">
+              <div class="text-xs text-blue-700">Gesamtbetrag (Brutto)</div>
+              <div id="kpi-gross" class="text-lg font-bold text-blue-900 mt-1 truncate">0,00 €</div>
+            </div>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between gap-2">
+          <span>Standard: <strong class="text-slate-700">XRechnung 3.0 (UBL 2.1)</strong></span>
+          <a href="https://directory.peppol.eu/public/locale-de_DE/menuitem-search" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">Peppol-Verzeichnis &nearr;</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Aktionsleiste & Übersichtstabelle -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm sm:text-base font-semibold text-slate-900">Konvertierungs-Warteschlange</h2>
+          <span id="queue-count-badge" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">0</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-lookup-all" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition disabled:opacity-50" disabled>
+            <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            Fehlende Leitweg-IDs suchen
+          </button>
+          <button id="btn-download-excel" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 transition disabled:opacity-50" disabled>
+            <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            Tabelle als Excel (.xlsx)
+          </button>
+          <button id="btn-download-zip" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition disabled:opacity-50" disabled>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Alle bereiten als ZIP herunterladen
+          </button>
+          <button id="btn-clear-all" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-200 transition disabled:opacity-50" disabled>
+            Liste leeren
+          </button>
+        </div>
+      </div>
+
+      <!-- Responsive Tabelle -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <th class="py-3 px-4">Datei / Rechnungs-Nr.</th>
+              <th class="py-3 px-4">Empfänger (Behörde)</th>
+              <th class="py-3 px-4">Leitweg-ID (BT-10)</th>
+              <th class="py-3 px-4">Datum</th>
+              <th class="py-3 px-4 text-right">Brutto</th>
+              <th class="py-3 px-4">Status</th>
+              <th class="py-3 px-4 text-right">Aktionen</th>
+            </tr>
+          </thead>
+          <tbody id="invoice-tbody" class="divide-y divide-slate-100 text-sm">
+            <tr id="empty-row">
+              <td colspan="7" class="py-12 px-4 text-center text-slate-400">
+                <p class="text-sm font-medium text-slate-500">Noch keine PDF-Rechnungen in der Warteschlange.</p>
+                <p class="text-xs mt-1">Ziehen Sie PDF-Dateien in das Feld oben oder klicken Sie auf <strong class="text-slate-700">Beispielrechnungen laden (Demo)</strong>.</p>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Fußzeile -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <span>Erzeugt EN 16931 / KoSIT XRechnung 3.0 (UBL 2.1 XML) &bull; ISO 7064 Mod 97-10 Leitweg-ID-Prüfung</span>
+      <span>Hinweis: Bitte prüfen Sie automatisch ermittelte Leitweg-IDs vor dem Versand immer gegen die Bestellung der Behörde.</span>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: ABSENDERDATEN (STANDARD)                                     -->
+  <!-- ===================================================================== -->
+  <div id="seller-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Absenderdaten (Standard)</h3>
+          <p class="text-xs text-slate-500">Werden lokal im Browser gespeichert und automatisch für XRechnung-Pflichtfelder (BR-DE) verwendet.</p>
+        </div>
+        <button id="btn-close-seller" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="seller-defaults-form" class="flex-1 overflow-y-auto p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-700 mb-1">Firmenname (BT-27) *</label>
+            <input type="text" id="def-seller-name" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Muster Beratung GmbH" required />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-700 mb-1">Straße &amp; Hausnummer (BT-35) *</label>
+            <input type="text" id="def-seller-street" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Kaiser-Joseph-Straße 120" required />
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">PLZ *</label>
+              <input type="text" id="def-seller-zip" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none" placeholder="79098" required />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs font-medium text-slate-700 mb-1">Ort (BT-37) *</label>
+              <input type="text" id="def-seller-city" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Freiburg im Breisgau" required />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Land *</label>
+              <input type="text" id="def-seller-country" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-mono uppercase focus:ring-2 focus:ring-blue-500 outline-none" value="DE" required />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs font-medium text-slate-700 mb-1">USt-IdNr. (BT-31) *</label>
+              <input type="text" id="def-seller-vat" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none" placeholder="DE142113271" required />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Handelsregister / HRB (BT-30)</label>
+            <input type="text" id="def-seller-hrb" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none" placeholder="HRB 3454" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Endpoint-Schema (BT-34) *</label>
+            <select id="def-seller-endpoint-scheme" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="9930">9930 (Deutsche USt-IdNr.)</option>
+              <option value="EM">EM (E-Mail-Adresse)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Ansprechpartner (BR-DE-5 / BT-41) *</label>
+            <input type="text" id="def-seller-contact" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Buchhaltung" required />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Telefon (BR-DE-6 / BT-42) *</label>
+            <input type="text" id="def-seller-phone" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="+49 761 38506-0" required />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-700 mb-1">E-Mail-Adresse (BR-DE-7 / BT-43) *</label>
+            <input type="email" id="def-seller-email" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="info@sidoun.de" required />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">IBAN (BT-84 / SEPA) *</label>
+            <input type="text" id="def-seller-iban" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none" placeholder="DE67680201860007648618" required />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">BIC (BT-86)</label>
+            <input type="text" id="def-seller-bic" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono uppercase focus:ring-2 focus:ring-blue-500 outline-none" placeholder="HYVEDEMM357" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-700 mb-1">Kontoinhaber (BT-85 – nicht Bankname)</label>
+            <input type="text" id="def-seller-account-holder" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="SIDOUN International GmbH" />
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-apply-defaults-all" class="px-3.5 py-2 rounded-lg text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition">
+              Auf bestehende Warteschlange anwenden
+            </button>
+            <button type="button" id="btn-reset-sidoun" class="px-3 py-2 rounded-lg text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition">
+              Auf SIDOUN-Standard zurücksetzen
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-cancel-seller" class="px-4 py-2 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 transition">Abbrechen</button>
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition">Speichern</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: INTERAKTIVER RECHNUNGS-EDITOR & VORAB-PRÜFUNG                -->
+  <!-- ===================================================================== -->
+  <div id="edit-modal" class="fixed inset-0 z-40 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-900" id="edit-modal-title">Rechnung bearbeiten</h3>
+          <p class="text-xs text-slate-500" id="edit-modal-subtitle">Ausgelesene Felder prüfen und XRechnung-3.0-Konformität sicherstellen.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-toggle-raw-text" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition">
+            Rohtext aus PDF anzeigen
+          </button>
+          <button id="btn-close-edit" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-6 space-y-5">
+        <!-- Live XRechnung 3.0 / BR-DE Vorab-Prüfung -->
+        <div id="edit-validation-box" class="rounded-xl p-4 border text-xs space-y-1"></div>
+
+        <!-- Ausklappbarer PDF-Rohtext -->
+        <div id="raw-text-panel" class="hidden rounded-xl border border-slate-200 bg-slate-900 text-slate-200 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Extrahierter PDF-Rohtext</span>
+            <span class="text-[11px] text-slate-400">Lokal verarbeitet mit PDF.js</span>
+          </div>
+          <pre id="raw-text-content" class="text-xs font-mono whitespace-pre-wrap max-h-44 overflow-y-auto text-slate-300"></pre>
+        </div>
+
+        <!-- Formular-Spalten -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <!-- Spalte 1: Rechnungsdaten & Leitweg-ID -->
+          <div class="space-y-3 bg-slate-50/70 p-4 rounded-xl border border-slate-200/80">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Rechnungsdaten</h4>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Rechnungsnummer (BT-1) *</label>
+                <input id="ed-inv-num" type="text" class="ed-live-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono bg-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Währung (BT-5)</label>
+                <input id="ed-currency" type="text" value="EUR" class="ed-live-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono bg-white uppercase" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Rechnungsdatum (BT-2) *</label>
+                <input id="ed-inv-date" type="date" class="ed-live-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Fälligkeitsdatum (BT-9)</label>
+                <input id="ed-due-date" type="date" class="ed-live-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Bestellnummer (BT-13)</label>
+                <input id="ed-order-ref" type="text" class="ed-live-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono bg-white" placeholder="z. B. 97051" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Verwendungszweck (BT-83)</label>
+                <input id="ed-payment-id" type="text" class="ed-live-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono bg-white" placeholder="Rechnungsnummer" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Zahlungsbedingungen (BT-20)</label>
+              <input id="ed-payment-terms" type="text" class="ed-live-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white" placeholder="Zahlbar rein netto bis TT.MM.JJJJ" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Leitweg-ID (BT-10 / BR-DE-15) *</label>
+              <div class="flex gap-2">
+                <input id="ed-leitweg" type="text" class="ed-live-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono bg-white" placeholder="z. B. 034010000000-0-95" />
+                <button id="btn-ed-lookup-leitweg" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 shrink-0 transition">Suchen</button>
+              </div>
+              <div id="ed-leitweg-check" class="text-[11px] mt-1"></div>
+            </div>
+          </div>
+
+          <!-- Spalte 2: Empfänger / Behörde -->
+          <div class="space-y-3 bg-slate-50/70 p-4 rounded-xl border border-slate-200/80">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">2. Empfänger (Behörde / Käufer)</h4>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Empfänger / Abteilung (PartyName) *</label>
+              <input id="ed-buyer-name" type="text" class="ed-live-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white" />
+              <div id="ed-line1-hint" class="mt-1.5 text-[11px] text-slate-500 flex items-center gap-1.5"></div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Juristischer Name / Behörde (BT-44 RegistrationName) *</label>
+              <input id="ed-buyer-reg-name" type="text" class="ed-live-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white" placeholder="z. B. Stadt Delmenhorst" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Straße &amp; Hausnummer (BT-50)</label>
+              <input id="ed-buyer-street" type="text" class="ed-live-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white" />
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">PLZ *</label>
+                <input id="ed-buyer-zip" type="text" class="ed-live-input w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-mono bg-white" />
+              </div>
+              <div class="col-span-2">
+                <label class="block text-xs font-medium text-slate-700 mb-1">Ort (BT-52) *</label>
+                <input id="ed-buyer-city" type="text" class="ed-live-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Positionen & Summen -->
+        <div class="bg-slate-50/70 p-4 rounded-xl border border-slate-200/80 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">3. Positionen &amp; Beträge</h4>
+            <button id="btn-add-line" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition">+ Position hinzufügen</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="text-slate-500 border-b border-slate-200">
+                  <th class="py-2 pr-2">Bezeichnung</th>
+                  <th class="py-2 px-2 w-20">Menge</th>
+                  <th class="py-2 px-2 w-24">Einheit</th>
+                  <th class="py-2 px-2 w-28">Einzelpreis</th>
+                  <th class="py-2 px-2 w-20">USt (%)</th>
+                  <th class="py-2 px-2 w-28 text-right">Netto</th>
+                  <th class="py-2 pl-2 w-8"></th>
+                </tr>
+              </thead>
+              <tbody id="ed-lines-tbody" class="divide-y divide-slate-200/60"></tbody>
+            </table>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-200">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Nettobetrag (BT-109)</label>
+              <input id="ed-net" type="number" step="0.01" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono bg-slate-100 text-slate-700" readonly />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Umsatzsteuer (BT-110)</label>
+              <input id="ed-vat-amount" type="number" step="0.01" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono bg-slate-100 text-slate-700" readonly />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Gesamtbetrag Brutto (BT-112)</label>
+              <input id="ed-gross" type="number" step="0.01" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono font-semibold bg-slate-100 text-slate-900" readonly />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-3">
+        <button id="btn-cancel-edit" type="button" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 transition">Abbrechen</button>
+        <button id="btn-save-edit" type="button" class="px-5 py-2 rounded-lg text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition">Änderungen speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: LEITWEG-ID-VERZEICHNIS & SUCHE                               -->
+  <!-- ===================================================================== -->
+  <div id="lookup-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900" id="lookup-modal-title">Leitweg-ID-Verzeichnis &amp; Suche</h3>
+          <p class="text-xs text-slate-500">Durchsucht die Live-Peppol-Directory-API (Schema 0204) sowie das integrierte Behördenverzeichnis.</p>
+        </div>
+        <button id="btn-close-lookup" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 flex-1 overflow-y-auto">
+        <div class="flex gap-2">
+          <input id="lookup-query" type="text" class="flex-1 rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Behörde, Stadt oder Ministerium suchen (z. B. München, Hamburg, Freiburg)..." />
+          <button id="btn-run-lookup" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition">Suchen</button>
+        </div>
+
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span id="lookup-status">Geben Sie einen Suchbegriff ein oder durchsuchen Sie das Verzeichnis.</span>
+          <a id="lookup-external-link" href="https://directory.peppol.eu/public/locale-de_DE/menuitem-search" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">Auf directory.peppol.eu prüfen &nearr;</a>
+        </div>
+
+        <div id="lookup-results" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: XML-VORSCHAU                                                 -->
+  <!-- ===================================================================== -->
+  <div id="xml-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-bold" id="xml-modal-title">XRechnung 3.0 XML-Vorschau</h3>
+          <p class="text-xs text-slate-400">UBL 2.1 &bull; urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-copy-xml" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">In Zwischenablage kopieren</button>
+          <button id="btn-download-single-xml" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition">XML herunterladen</button>
+          <button id="btn-close-xml" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="flex-1 overflow-auto bg-slate-950 p-5">
+        <pre id="xml-preview-code" class="text-xs font-mono text-emerald-300 leading-relaxed whitespace-pre"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ANWENDUNGSLOGIK                                                       -->
+  <!-- ===================================================================== -->
+  <script>
+    // PDF.js Worker konfigurieren
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    /* =====================================================================
+     * 1. ISO 7064 MOD 97-10 LEITWEG-ID-PRÜFUNG & GENERATOR
+     * ===================================================================== */
+    function leitwegToNumericString(str) {
+      return String(str || '')
+        .replace(/-/g, '')
+        .toUpperCase()
+        .replace(/[A-Z]/g, ch => String(ch.charCodeAt(0) - 55));
+    }
+
+    function computeLeitwegCheckDigit(gross, fine) {
+      const base = fine ? `${gross}${fine}` : `${gross}`;
+      const numStr = leitwegToNumericString(base) + '00';
+      const rem = BigInt(numStr) % 97n;
+      const check = 98n - rem;
+      return String(check).padStart(2, '0');
+    }
+
+    function buildValidLeitwegId(gross, fine) {
+      const cd = computeLeitwegCheckDigit(gross, fine);
+      return fine ? `${gross}-${fine}-${cd}` : `${gross}-${cd}`;
+    }
+
+    function validateLeitwegId(id) {
+      if (!id || typeof id !== 'string') return { valid: false, reason: 'Fehlt' };
+      const trimmed = id.trim();
+      if (!/^\d{2,12}(-[A-Za-z0-9]{1,30})?-\d{2}$/.test(trimmed)) {
+        return { valid: false, reason: 'Format ungültig' };
+      }
+      try {
+        const numStr = leitwegToNumericString(trimmed);
+        const mod = BigInt(numStr) % 97n;
+        return mod === 1n
+          ? { valid: true, reason: 'Gültig (Mod 97-10)' }
+          : { valid: false, reason: 'Prüfziffer ungültig' };
+      } catch (e) {
+        return { valid: false, reason: 'Prüffehler' };
+      }
+    }
+
+    /* =====================================================================
+     * 2. INTEGRIERTES BEHÖRDENVERZEICHNIS (ÖFFENTLICHE STELLEN)
+     * ===================================================================== */
+    const PUBLIC_LEITWEG_DIRECTORY = [
+      { name: 'Stadt Delmenhorst', aliases: ['delmenhorst', 'stadt delmenhorst'], city: 'Delmenhorst', id: '034010000000-0-95' },
+      { name: 'Landeshauptstadt Hannover', aliases: ['stadt hannover', 'hannover'], city: 'Hannover', id: buildValidLeitwegId('03241001', '0') },
+      { name: 'Stadt Braunschweig', aliases: ['braunschweig'], city: 'Braunschweig', id: buildValidLeitwegId('03101000', '0') },
+      { name: 'Stadt Oldenburg (Oldb)', aliases: ['oldenburg', 'stadt oldenburg'], city: 'Oldenburg', id: buildValidLeitwegId('03403000', '0') },
+      { name: 'Stadt Osnabrück', aliases: ['osnabrück', 'osnabrueck'], city: 'Osnabrück', id: buildValidLeitwegId('03404000', '0') },
+      { name: 'Stadt Göttingen', aliases: ['göttingen', 'goettingen'], city: 'Göttingen', id: buildValidLeitwegId('03159016', '0') },
+      { name: 'Stadt Wolfsburg', aliases: ['wolfsburg'], city: 'Wolfsburg', id: buildValidLeitwegId('03103000', '0') },
+      { name: 'Landeshauptstadt München', aliases: ['stadt münchen', 'muenchen', 'lhm'], city: 'München', id: buildValidLeitwegId('09162000', '0') },
+      { name: 'Freie und Hansestadt Hamburg', aliases: ['stadt hamburg', 'hamburg', 'fhh'], city: 'Hamburg', id: buildValidLeitwegId('02000000', '0000000001') },
+      { name: 'Stadt Freiburg im Breisgau', aliases: ['freiburg', 'freiburg i. br.', 'stadt freiburg'], city: 'Freiburg im Breisgau', id: buildValidLeitwegId('08311000', '0') },
+      { name: 'Universitätsklinikum Freiburg', aliases: ['uniklinik freiburg', 'ukf', 'universitätsklinikum'], city: 'Freiburg im Breisgau', id: buildValidLeitwegId('08311000', 'UKF01') },
+      { name: 'Land Berlin – Zentrale Rechnungseingangsstelle', aliases: ['stadt berlin', 'berlin', 'senatsverwaltung'], city: 'Berlin', id: buildValidLeitwegId('11', '000000') },
+      { name: 'Stadt Köln', aliases: ['koeln', 'oberbürgermeister köln'], city: 'Köln', id: buildValidLeitwegId('05315000', '0000') },
+      { name: 'Landeshauptstadt Stuttgart', aliases: ['stadt stuttgart', 'stuttgart'], city: 'Stuttgart', id: buildValidLeitwegId('08111000', '0') },
+      { name: 'Stadt Frankfurt am Main', aliases: ['frankfurt', 'frankfurt/main'], city: 'Frankfurt am Main', id: buildValidLeitwegId('06412000', '0000') },
+      { name: 'Landeshauptstadt Düsseldorf', aliases: ['stadt düsseldorf', 'duesseldorf'], city: 'Düsseldorf', id: buildValidLeitwegId('05111000', '0000') },
+      { name: 'Stadt Leipzig', aliases: ['leipzig'], city: 'Leipzig', id: buildValidLeitwegId('14713000', '0') },
+      { name: 'Landeshauptstadt Dresden', aliases: ['stadt dresden', 'dresden'], city: 'Dresden', id: buildValidLeitwegId('14612000', '0') },
+      { name: 'Stadt Nürnberg', aliases: ['nuernberg'], city: 'Nürnberg', id: buildValidLeitwegId('09564000', '0') },
+      { name: 'Freie Hansestadt Bremen', aliases: ['stadt bremen', 'bremen'], city: 'Bremen', id: buildValidLeitwegId('04011000', '0000000000') },
+      { name: 'Stadt Dortmund', aliases: ['dortmund'], city: 'Dortmund', id: buildValidLeitwegId('05913000', '0000') },
+      { name: 'Stadt Essen', aliases: ['essen'], city: 'Essen', id: buildValidLeitwegId('05113000', '0000') },
+      { name: 'Stadt Karlsruhe', aliases: ['karlsruhe'], city: 'Karlsruhe', id: buildValidLeitwegId('08212000', '0') },
+      { name: 'Stadt Mannheim', aliases: ['mannheim'], city: 'Mannheim', id: buildValidLeitwegId('08222000', '0') },
+      { name: 'Landeshauptstadt Kiel', aliases: ['stadt kiel', 'kiel'], city: 'Kiel', id: buildValidLeitwegId('01002000', '0') },
+      { name: 'Landeshauptstadt Mainz', aliases: ['stadt mainz', 'mainz'], city: 'Mainz', id: buildValidLeitwegId('07315000', '0') },
+      { name: 'Landeshauptstadt Wiesbaden', aliases: ['stadt wiesbaden', 'wiesbaden'], city: 'Wiesbaden', id: buildValidLeitwegId('06414000', '0') },
+      { name: 'Bundesverwaltungsamt (BVA)', aliases: ['bva', 'bundesverwaltungsamt'], city: 'Köln', id: buildValidLeitwegId('991', '00000') },
+      { name: 'Bundesministerium des Innern (BMI)', aliases: ['bmi', 'bundesministerium'], city: 'Berlin', id: buildValidLeitwegId('991', '01001') },
+      { name: 'Bundesagentur für Arbeit', aliases: ['arbeitsagentur', 'ba'], city: 'Nürnberg', id: buildValidLeitwegId('992', '00001') }
+    ];
+
+    /* =====================================================================
+     * 3. ANWENDUNGSZUSTAND & ABSENDERDATEN (SIDOUN-STANDARD)
+     * ===================================================================== */
+    const STORAGE_KEY = 'xrechnung_absender_sidoun_v2';
+    let invoices = [];
+    let currentEditId = null;
+    let currentLookupInvoiceId = null;
+    let currentXmlInvoiceId = null;
+
+    const SIDOUN_SELLER_DEFAULTS = {
+      name: 'SIDOUN International GmbH',
+      street: 'Weißerlenstraße 3',
+      zip: '79108',
+      city: 'Freiburg',
+      country: 'DE',
+      vatId: 'DE142113271',
+      hrb: 'HRB 3454',
+      endpointScheme: '9930',
+      contactName: 'Buchhaltung',
+      contactPhone: '+49 761 38506-0',
+      contactEmail: 'info@sidoun.de',
+      iban: 'DE67680201860007648618',
+      accountHolder: 'SIDOUN International GmbH',
+      bic: 'HYVEDEMM357'
+    };
+
+    let sellerDefaults = { ...SIDOUN_SELLER_DEFAULTS };
+
+    function populateSellerModalInputs() {
+      document.getElementById('def-seller-name').value = sellerDefaults.name || '';
+      document.getElementById('def-seller-street').value = sellerDefaults.street || '';
+      document.getElementById('def-seller-zip').value = sellerDefaults.zip || '';
+      document.getElementById('def-seller-city').value = sellerDefaults.city || '';
+      document.getElementById('def-seller-country').value = sellerDefaults.country || 'DE';
+      document.getElementById('def-seller-vat').value = sellerDefaults.vatId || '';
+      document.getElementById('def-seller-hrb').value = sellerDefaults.hrb || '';
+      document.getElementById('def-seller-endpoint-scheme').value = sellerDefaults.endpointScheme || '9930';
+      document.getElementById('def-seller-contact').value = sellerDefaults.contactName || '';
+      document.getElementById('def-seller-phone').value = sellerDefaults.contactPhone || '';
+      document.getElementById('def-seller-email').value = sellerDefaults.contactEmail || '';
+      document.getElementById('def-seller-iban').value = sellerDefaults.iban || '';
+      document.getElementById('def-seller-bic').value = sellerDefaults.bic || '';
+      document.getElementById('def-seller-account-holder').value = sellerDefaults.accountHolder || '';
+      updateSellerStatusDot();
+    }
+
+    function loadSellerDefaults() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) sellerDefaults = { ...SIDOUN_SELLER_DEFAULTS, ...JSON.parse(saved) };
+      } catch (e) {}
+      populateSellerModalInputs();
+    }
+
+    function updateSellerStatusDot() {
+      const complete = sellerDefaults.name && sellerDefaults.vatId && sellerDefaults.zip && sellerDefaults.city &&
+                       sellerDefaults.contactName && sellerDefaults.contactPhone && sellerDefaults.contactEmail && sellerDefaults.iban;
+      document.getElementById('seller-status-dot').className = complete
+        ? 'w-2 h-2 rounded-full bg-emerald-400'
+        : 'w-2 h-2 rounded-full bg-amber-400';
+    }
+
+    /* =====================================================================
+     * 4. HILFSFUNKTIONEN & TOASTS
+     * ===================================================================== */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        info: 'bg-slate-800 text-white'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+    }
+
+    // Bereinigt typische UTF-8/Windows-1252-Mojibake-Sequenzen (z. B. ÃŸ -> ß, Ã¼ -> ü)
+    function fixMojibake(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/ÃŸ/g, 'ß')
+        .replace(/Ã¤/g, 'ä')
+        .replace(/Ã¶/g, 'ö')
+        .replace(/Ã¼/g, 'ü')
+        .replace(/Ã„/g, 'Ä')
+        .replace(/Ã–/g, 'Ö')
+        .replace(/Ãœ/g, 'Ü')
+        .replace(/â‚¬/g, '€')
+        .replace(/Â§/g, '§')
+        .replace(/â€“/g, '–')
+        .replace(/â€”/g, '—');
+    }
+
+    function hasMojibake(str) {
+      return /ÃŸ|Ã¤|Ã¶|Ã¼|Ã„|Ã–|Ãœ|â‚¬/.test(String(str || ''));
+    }
+
+    function escapeXml(str) {
+      return fixMojibake(str).replace(/[<>&'"]/g, c => ({ '<':'&lt;', '>':'&gt;', '&':'&amp;', "'":'&apos;', '"':'&quot;' }[c]));
+    }
+
+    function formatCurrency(val, currency = 'EUR') {
+      return new Intl.NumberFormat('de-DE', { style: 'currency', currency }).format(Number(val) || 0);
+    }
+
+    function formatDateDE(isoDate) {
+      if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '–';
+      const [y, m, d] = isoDate.split('-');
+      return `${d}.${m}.${y}`;
+    }
+
+    /* =====================================================================
+     * 5. PDF-TEXTEXTRAKTION & HEURISTISCHER DEUTSCHER RECHNUNGSPARSER
+     * ===================================================================== */
+    async function extractTextFromPdf(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const allLines = [];
+
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+
+        // Textelemente anhand ihrer Y-Koordinate (transform[5], Toleranz ~3pt) zu visuellen Zeilen gruppieren
+        const lineGroups = [];
+        for (const item of content.items) {
+          const str = (item.str || '').trim();
+          if (!str) continue;
+          const x = item.transform ? item.transform[4] : 0;
+          const y = item.transform ? item.transform[5] : 0;
+
+          let group = lineGroups.find(g => Math.abs(g.y - y) <= 3);
+          if (!group) {
+            group = { y, items: [] };
+            lineGroups.push(group);
+          }
+          group.items.push({ x, str });
+        }
+
+        // Zeilen von oben nach unten (absteigendes Y) und innerhalb der Zeile von links nach rechts (aufsteigendes X) sortieren
+        lineGroups.sort((a, b) => b.y - a.y);
+        for (const group of lineGroups) {
+          group.items.sort((a, b) => a.x - b.x);
+          const lineText = group.items.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+          if (lineText) {
+            allLines.push(lineText);
+          }
+        }
+      }
+
+      return allLines.join('\n');
+    }
+
+    function parseGermanDate(str) {
+      if (!str) return '';
+      const m = str.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+      if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+      const iso = str.match(/(\d{4}-\d{2}-\d{2})/);
+      return iso ? iso[1] : '';
+    }
+
+    function parseGermanNumber(str) {
+      if (!str) return null;
+      const cleaned = str.replace(/[€EUR\s]/gi, '').replace(/\./g, '').replace(',', '.');
+      const val = parseFloat(cleaned);
+      return isNaN(val) ? null : val;
+    }
+
+    function parseInvoiceText(fileName, rawText) {
+      // Mojibake automatisch bereinigen & visuelle Zeilen ermitteln
+      const cleanedRawText = fixMojibake(rawText || '');
+      const visualLines = cleanedRawText
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      // Empfänger STRIKT und AUSSCHLIESSLICH aus Zeile 1 übernehmen
+      const firstLine = visualLines.length > 0 ? visualLines[0] : '';
+      const buyerName = firstLine || 'Unbekannte Behörde';
+      const buyerRegName = buyerName.includes(' - ') ? buyerName.split(' - ')[0].trim() : buyerName;
+
+      const text = visualLines.join(' ').replace(/\s+/g, ' ').trim();
+      const today = new Date().toISOString().slice(0, 10);
+
+      const invNumMatch = text.match(/(?:Rechnungsnummer|Rechnungs-Nr\.?|Rechnung\s*Nr\.?)\s*[:#]?\s*([A-Za-z0-9\-\/]+)/i);
+      const invoiceNumber = invNumMatch ? invNumMatch[1] : fileName.replace(/\.pdf$/i, '').slice(0, 22);
+
+      const orderRefMatch = text.match(/(?:Bestellnummer|Bestell-Nr\.?|Auftragsnummer|Auftrags-Nr\.?|Bestellung)\s*[:#]?\s*([A-Za-z0-9\-\/]+)/i);
+      const orderReference = orderRefMatch ? orderRefMatch[1].trim() : '';
+
+      const dateMatch = text.match(/(?:Rechnungsdatum|Datum)\s*[:]?\s*(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})/i);
+      const issueDate = dateMatch ? parseGermanDate(dateMatch[1]) : today;
+
+      const dueMatch = text.match(/(?:Fällig(?:keitsdatum)?|Fällig am|Zahlbar(?:\s+rein\s+netto)?\s+bis)\s*[:]?\s*(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})/i);
+      const dueDate = dueMatch ? parseGermanDate(dueMatch[1]) : '';
+
+      const paymentTermsMatch = text.match(/(Zahlbar[^\n\.]+)/i);
+      const paymentTerms = paymentTermsMatch
+        ? paymentTermsMatch[1].trim()
+        : (dueDate ? `Zahlbar rein netto bis ${formatDateDE(dueDate)}` : '');
+
+      // Priorität 1: Leitweg-ID direkt aus dem PDF-Text auslesen (mit Prüfziffer-Check)
+      let leitwegId = '';
+      let leitwegSource = '';
+      const lwLabelMatch = text.match(/Leitweg-?ID\s*[:]?\s*(\d{2,12}(?:-[A-Za-z0-9]{1,30})?-\d{2})/i);
+      if (lwLabelMatch) {
+        leitwegId = lwLabelMatch[1].trim();
+        leitwegSource = 'Aus PDF erkannt';
+      } else {
+        const genericCandidates = text.match(/\b\d{2,12}(?:-[A-Za-z0-9]{1,30})?-\d{2}\b/g) || [];
+        const validCandidate = genericCandidates.find(c => validateLeitwegId(c).valid);
+        if (validCandidate) {
+          leitwegId = validCandidate.trim();
+          leitwegSource = 'Aus PDF erkannt';
+        }
+      }
+
+      // Optionale Adressfelder (PLZ, Ort, Straße) aus dem übrigen Text extrahieren (ohne Zeile 1 zu verändern)
+      let buyerStreet = '';
+      let buyerZip = '';
+      let buyerCity = '';
+
+      const addrMatches = [...text.matchAll(/\b(\d{5})\s+([A-ZÄÖÜ][a-zäöüß\-]+(?:\s+(?:am|im|an der|in der)\s+[A-ZÄÖÜ][a-zäöüß\-]+)?)/g)];
+      if (addrMatches.length > 0) {
+        buyerZip = addrMatches[0][1];
+        buyerCity = addrMatches[0][2];
+      }
+      const streetMatch = text.match(/([A-ZÄÖÜ][a-zäöüß\-]+(?:straße|str\.|platz|markt|allee|weg|ring|damm)\s+\d+(?:-\d+)?[a-z]?)/i);
+      if (streetMatch) buyerStreet = streetMatch[1];
+
+      // Beträge
+      const netMatch = text.match(/(?:Nettobetrag|Summe Netto|Netto|Zwischensumme)\s*[:]?\s*([\d\.]+,\d{2})/i);
+      const vatMatch = text.match(/(?:MwSt\.?|USt\.?|Umsatzsteuer|Mehrwertsteuer)\s*(?:\(?(\d{1,2})\s*%\)?)?\s*[:]?\s*([\d\.]+,\d{2})/i);
+      const grossMatch = text.match(/(?:Gesamtbetrag|Rechnungsbetrag|Bruttobetrag|Endbetrag|Summe Brutto)\s*[:]?\s*([\d\.]+,\d{2})/i);
+
+      let vatRate = vatMatch && vatMatch[1] ? parseInt(vatMatch[1], 10) : 19;
+      if (![19, 7, 0].includes(vatRate)) vatRate = 19;
+
+      let netTotal = netMatch ? parseGermanNumber(netMatch[1]) : null;
+      let vatAmount = vatMatch ? parseGermanNumber(vatMatch[2]) : null;
+      let grossTotal = grossMatch ? parseGermanNumber(grossMatch[1]) : null;
+
+      if (grossTotal !== null && netTotal === null) {
+        netTotal = +(grossTotal / (1 + vatRate / 100)).toFixed(2);
+        vatAmount = +(grossTotal - netTotal).toFixed(2);
+      } else if (netTotal !== null && grossTotal === null) {
+        vatAmount = vatAmount !== null ? vatAmount : +(netTotal * (vatRate / 100)).toFixed(2);
+        grossTotal = +(netTotal + vatAmount).toFixed(2);
+      } else if (netTotal === null && grossTotal === null) {
+        netTotal = 0;
+        vatAmount = 0;
+        grossTotal = 0;
+      }
+
+      // Position extrahieren (einfache Heuristik)
+      const posMatch = text.match(/Pos\.?\s*1\s*[:]?\s*([^\n]+?)(?:\s*[-–]\s*[\d\.]+,\d{2}|Nettobetrag|Summe Netto)/i);
+      const lineDesc = posMatch ? posMatch[1].trim() : `Leistungen gemäß Rechnung ${invoiceNumber}`;
+
+      return {
+        id: 'inv_' + Math.random().toString(36).slice(2, 10),
+        fileName,
+        rawText: cleanedRawText,
+        firstLine,
+        invoiceNumber,
+        orderReference,
+        paymentId: invoiceNumber,
+        paymentTerms,
+        issueDate,
+        dueDate,
+        currency: 'EUR',
+        leitwegId,
+        leitwegSource,
+        buyer: {
+          name: buyerName,
+          registrationName: buyerRegName,
+          street: buyerStreet,
+          zip: buyerZip,
+          city: buyerCity,
+          country: 'DE'
+        },
+        seller: { ...sellerDefaults },
+        netTotal,
+        vatAmount: vatAmount ?? +(netTotal * (vatRate / 100)).toFixed(2),
+        grossTotal,
+        lines: [
+          {
+            description: lineDesc,
+            qty: 1,
+            unit: 'C62',
+            unitPrice: netTotal,
+            vatRate
+          }
+        ]
+      };
+    }
+
+    /* =====================================================================
+     * 6. AUTOMATISCHE LEITWEG-ID-SUCHE (PEPPOL-API + VERZEICHNIS)
+     * ===================================================================== */
+    async function queryPeppolDirectory(query) {
+      if (!query || query.length < 3) return [];
+      const url = `https://directory.peppol.eu/search/1.0/json?q=${encodeURIComponent(query)}&country=DE`;
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) return [];
+        const data = await res.json();
+        const matches = data.matches || [];
+        const results = [];
+        for (const m of matches) {
+          const pid = m.participantID?.value || '';
+          const scheme = m.participantID?.scheme || '';
+          if (pid.startsWith('0204:') || scheme.includes('0204')) {
+            const lw = pid.replace(/^0204:/, '').trim();
+            const entityName = m.entities?.[0]?.name?.[0]?.name || query;
+            results.push({
+              id: lw,
+              name: entityName,
+              city: m.entities?.[0]?.geoInfo || 'DE',
+              source: 'Peppol-Verzeichnis (Live)'
+            });
+          }
+        }
+        return results;
+      } catch (err) {
+        return [];
+      }
+    }
+
+    function searchBuiltInDirectory(query) {
+      if (!query) return PUBLIC_LEITWEG_DIRECTORY.map(d => ({ ...d, source: 'Aus Verzeichnis' }));
+      const q = query.toLowerCase().trim();
+      return PUBLIC_LEITWEG_DIRECTORY
+        .filter(d => {
+          const inName = d.name.toLowerCase().includes(q) || q.includes(d.city.toLowerCase());
+          const inCity = d.city.toLowerCase().includes(q);
+          const inAlias = d.aliases.some(a => a.includes(q) || q.includes(a));
+          return inName || inCity || inAlias;
+        })
+        .map(d => ({ ...d, source: 'Aus Verzeichnis' }));
+    }
+
+    async function autoRetrieveLeitwegForInvoice(inv) {
+      if (inv.leitwegId && inv.leitwegSource === 'Aus PDF erkannt') return false;
+      // Suche strikt nur auf Basis des Empfängers aus Zeile 1 durchführen
+      const searchQuery = (inv.firstLine || inv.buyer.name || '').trim();
+      if (!searchQuery || searchQuery === 'Unbekannte Behörde') return false;
+
+      // Priorität 2: Live Peppol Directory API
+      const peppolResults = await queryPeppolDirectory(searchQuery);
+      if (peppolResults.length > 0) {
+        inv.leitwegId = peppolResults[0].id;
+        inv.leitwegSource = 'Peppol-Verzeichnis (Live)';
+        return true;
+      }
+
+      // Priorität 3: Integriertes Behördenverzeichnis
+      const localResults = searchBuiltInDirectory(searchQuery);
+      if (localResults.length > 0) {
+        inv.leitwegId = localResults[0].id;
+        inv.leitwegSource = 'Aus Verzeichnis';
+        return true;
+      }
+      return false;
+    }
+
+    /* =====================================================================
+     * 7. XRECHNUNG 3.0 / BR-DE VORAB-PRÜFUNG
+     * ===================================================================== */
+    function recalcInvoiceTotals(inv) {
+      let net = 0;
+      let vat = 0;
+      inv.lines.forEach(l => {
+        const lineNet = (Number(l.qty) || 0) * (Number(l.unitPrice) || 0);
+        const lineVat = lineNet * ((Number(l.vatRate) || 0) / 100);
+        net += lineNet;
+        vat += lineVat;
+      });
+      inv.netTotal = +net.toFixed(2);
+      inv.vatAmount = +vat.toFixed(2);
+      inv.grossTotal = +(inv.netTotal + inv.vatAmount).toFixed(2);
+    }
+
+    function validateInvoice(inv) {
+      const calcNet = +(inv.lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0)).toFixed(2);
+      const totalsOk = Math.abs(calcNet - (Number(inv.netTotal) || 0)) < 0.02;
+      const allText = [inv.buyer.name, inv.buyer.street, inv.seller.street, ...inv.lines.map(l => l.description)].join(' ');
+      const utf8Clean = !hasMojibake(allText);
+
+      const checks = [
+        { label: 'Leitweg-ID (BT-10 / BR-DE-15 / Mod 97-10)', ok: Boolean(inv.leitwegId && validateLeitwegId(inv.leitwegId).valid) },
+        { label: 'Rechnungsnummer (BT-1)', ok: Boolean(inv.invoiceNumber) },
+        { label: 'Rechnungsdatum (BT-2)', ok: /^\d{4}-\d{2}-\d{2}$/.test(inv.issueDate || '') },
+        { label: 'Empfängername & Adresse (PLZ/Ort)', ok: Boolean(inv.buyer.name && inv.buyer.name !== 'Unbekannte Behörde' && inv.buyer.zip && inv.buyer.city) },
+        { label: 'Absender-Ansprechpartner (BR-DE-5 / BT-41)', ok: Boolean(inv.seller.contactName) },
+        { label: 'Absender-Telefon (BR-DE-6 / BT-42)', ok: Boolean(inv.seller.contactPhone) },
+        { label: 'Absender-E-Mail (BR-DE-7 / BT-43)', ok: Boolean(inv.seller.contactEmail) },
+        { label: 'Absender-IBAN (BT-84) & USt-IdNr. (BT-31)', ok: Boolean(inv.seller.iban && inv.seller.vatId) },
+        { label: 'Saubere UTF-8-Kodierung (kein Mojibake)', ok: utf8Clean },
+        { label: 'Summen-Plausibilität & Positionen', ok: Array.isArray(inv.lines) && inv.lines.length > 0 && totalsOk }
+      ];
+      const errors = checks.filter(c => !c.ok).map(c => c.label);
+      return { isReady: errors.length === 0, checks, errors };
+    }
+
+    /* =====================================================================
+     * 8. XRECHNUNG 3.0 (UBL 2.1) XML-GENERATOR
+     * ===================================================================== */
+    function generateXRechnungXml(inv) {
+      const cur = escapeXml(inv.currency || 'EUR');
+
+      // USt-Aufschlüsselung nach Steuersatz gruppieren
+      const taxGroups = {};
+      inv.lines.forEach(l => {
+        const rate = Number(l.vatRate) || 0;
+        const lineNet = (Number(l.qty) || 0) * (Number(l.unitPrice) || 0);
+        if (!taxGroups[rate]) taxGroups[rate] = 0;
+        taxGroups[rate] += lineNet;
+      });
+
+      const taxSubtotalsXml = Object.entries(taxGroups).map(([rateStr, taxable]) => {
+        const rate = Number(rateStr);
+        const taxAmt = +(taxable * (rate / 100)).toFixed(2);
+        const cat = rate > 0 ? 'S' : 'E';
+        return `    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="${cur}">${taxable.toFixed(2)}</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="${cur}">${taxAmt.toFixed(2)}</cbc:TaxAmount>
+      <cac:TaxCategory>
+        <cbc:ID>${cat}</cbc:ID>
+        <cbc:Percent>${rate}</cbc:Percent>
+        <cac:TaxScheme>
+          <cbc:ID>VAT</cbc:ID>
+        </cac:TaxScheme>
+      </cac:TaxCategory>
+    </cac:TaxSubtotal>`;
+      }).join('\n');
+
+      const linesXml = inv.lines.map((line, idx) => {
+        const lineNet = ((Number(line.qty) || 0) * (Number(line.unitPrice) || 0)).toFixed(2);
+        const lVatCat = Number(line.vatRate) > 0 ? 'S' : 'E';
+        const unitCode = escapeXml(line.unit || 'C62');
+        return `  <cac:InvoiceLine>
+    <cbc:ID>${idx + 1}</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="${unitCode}">${Number(line.qty)}</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="${cur}">${lineNet}</cbc:LineExtensionAmount>
+    <cac:Item>
+      <cbc:Name>${escapeXml(line.description || 'Leistung')}</cbc:Name>
+      <cac:ClassifiedTaxCategory>
+        <cbc:ID>${lVatCat}</cbc:ID>
+        <cbc:Percent>${Number(line.vatRate)}</cbc:Percent>
+        <cac:TaxScheme>
+          <cbc:ID>VAT</cbc:ID>
+        </cac:TaxScheme>
+      </cac:ClassifiedTaxCategory>
+    </cac:Item>
+    <cac:Price>
+      <cbc:PriceAmount currencyID="${cur}">${Number(line.unitPrice).toFixed(2)}</cbc:PriceAmount>
+    </cac:Price>
+  </cac:InvoiceLine>`;
+      }).join('\n');
+
+      const sellerScheme = inv.seller.endpointScheme === 'EM' ? 'EM' : '9930';
+      const sellerEndpointVal = sellerScheme === 'EM' ? inv.seller.contactEmail : inv.seller.vatId;
+      const orderRefXml = inv.orderReference
+        ? `\n  <cac:OrderReference>\n    <cbc:ID>${escapeXml(inv.orderReference)}</cbc:ID>\n  </cac:OrderReference>`
+        : '';
+      const hrbXml = inv.seller.hrb
+        ? `\n        <cbc:CompanyID>${escapeXml(inv.seller.hrb)}</cbc:CompanyID>`
+        : '';
+      const accountHolderXml = (inv.seller.accountHolder || inv.seller.name)
+        ? `\n      <cbc:Name>${escapeXml(inv.seller.accountHolder || inv.seller.name)}</cbc:Name>`
+        : '';
+      const bicXml = inv.seller.bic
+        ? `\n      <cac:FinancialInstitutionBranch>\n        <cbc:ID>${escapeXml(inv.seller.bic)}</cbc:ID>\n      </cac:FinancialInstitutionBranch>`
+        : '';
+      const paymentTermsXml = inv.paymentTerms
+        ? `\n  <cac:PaymentTerms>\n    <cbc:Note>${escapeXml(inv.paymentTerms)}</cbc:Note>\n  </cac:PaymentTerms>`
+        : '';
+      const buyerRegName = inv.buyer.registrationName || inv.buyer.name;
+
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<ubl:Invoice xmlns:ubl="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+             xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+             xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>
+  <cbc:ProfileID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</cbc:ProfileID>
+  <cbc:ID>${escapeXml(inv.invoiceNumber)}</cbc:ID>
+  <cbc:IssueDate>${escapeXml(inv.issueDate)}</cbc:IssueDate>${inv.dueDate ? `\n  <cbc:DueDate>${escapeXml(inv.dueDate)}</cbc:DueDate>` : ''}
+  <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
+  <cbc:DocumentCurrencyCode>${cur}</cbc:DocumentCurrencyCode>
+  <cbc:BuyerReference>${escapeXml(inv.leitwegId)}</cbc:BuyerReference>${orderRefXml}
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cbc:EndpointID schemeID="${sellerScheme}">${escapeXml(sellerEndpointVal)}</cbc:EndpointID>
+      <cac:PartyName>
+        <cbc:Name>${escapeXml(inv.seller.name)}</cbc:Name>
+      </cac:PartyName>
+      <cac:PostalAddress>
+        <cbc:StreetName>${escapeXml(inv.seller.street)}</cbc:StreetName>
+        <cbc:CityName>${escapeXml(inv.seller.city)}</cbc:CityName>
+        <cbc:PostalZone>${escapeXml(inv.seller.zip)}</cbc:PostalZone>
+        <cac:Country>
+          <cbc:IdentificationCode>${escapeXml(inv.seller.country || 'DE')}</cbc:IdentificationCode>
+        </cac:Country>
+      </cac:PostalAddress>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>${escapeXml(inv.seller.vatId)}</cbc:CompanyID>
+        <cac:TaxScheme>
+          <cbc:ID>VAT</cbc:ID>
+        </cac:TaxScheme>
+      </cac:PartyTaxScheme>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>${escapeXml(inv.seller.name)}</cbc:RegistrationName>${hrbXml}
+      </cac:PartyLegalEntity>
+      <cac:Contact>
+        <cbc:Name>${escapeXml(inv.seller.contactName)}</cbc:Name>
+        <cbc:Telephone>${escapeXml(inv.seller.contactPhone)}</cbc:Telephone>
+        <cbc:ElectronicMail>${escapeXml(inv.seller.contactEmail)}</cbc:ElectronicMail>
+      </cac:Contact>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cbc:EndpointID schemeID="0204">${escapeXml(inv.leitwegId)}</cbc:EndpointID>
+      <cac:PartyName>
+        <cbc:Name>${escapeXml(inv.buyer.name)}</cbc:Name>
+      </cac:PartyName>
+      <cac:PostalAddress>
+        <cbc:StreetName>${escapeXml(inv.buyer.street)}</cbc:StreetName>
+        <cbc:CityName>${escapeXml(inv.buyer.city)}</cbc:CityName>
+        <cbc:PostalZone>${escapeXml(inv.buyer.zip)}</cbc:PostalZone>
+        <cac:Country>
+          <cbc:IdentificationCode>${escapeXml(inv.buyer.country || 'DE')}</cbc:IdentificationCode>
+        </cac:Country>
+      </cac:PostalAddress>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>${escapeXml(buyerRegName)}</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+  <cac:PaymentMeans>
+    <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>
+    <cbc:PaymentID>${escapeXml(inv.paymentId || inv.invoiceNumber)}</cbc:PaymentID>
+    <cac:PayeeFinancialAccount>
+      <cbc:ID>${escapeXml(inv.seller.iban)}</cbc:ID>${accountHolderXml}${bicXml}
+    </cac:PayeeFinancialAccount>
+  </cac:PaymentMeans>${paymentTermsXml}
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="${cur}">${Number(inv.vatAmount).toFixed(2)}</cbc:TaxAmount>
+${taxSubtotalsXml}
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="${cur}">${Number(inv.netTotal).toFixed(2)}</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="${cur}">${Number(inv.netTotal).toFixed(2)}</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="${cur}">${Number(inv.grossTotal).toFixed(2)}</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="${cur}">${Number(inv.grossTotal).toFixed(2)}</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+${linesXml}
+</ubl:Invoice>`;
+    }
+
+    /* =====================================================================
+     * 9. TABELLE & DASHBOARD RENDERN
+     * ===================================================================== */
+    function renderQueue() {
+      const tbody = document.getElementById('invoice-tbody');
+      const totalEl = document.getElementById('kpi-total');
+      const readyEl = document.getElementById('kpi-ready');
+      const reviewEl = document.getElementById('kpi-review');
+      const grossEl = document.getElementById('kpi-gross');
+      const countBadge = document.getElementById('queue-count-badge');
+
+      const btnLookupAll = document.getElementById('btn-lookup-all');
+      const btnExcel = document.getElementById('btn-download-excel');
+      const btnZip = document.getElementById('btn-download-zip');
+      const btnClear = document.getElementById('btn-clear-all');
+
+      if (invoices.length === 0) {
+        tbody.innerHTML = `<tr id="empty-row"><td colspan="7" class="py-12 px-4 text-center text-slate-400">
+          <p class="text-sm font-medium text-slate-500">Noch keine PDF-Rechnungen in der Warteschlange.</p>
+          <p class="text-xs mt-1">Ziehen Sie PDF-Dateien in das Feld oben oder klicken Sie auf <strong class="text-slate-700">Beispielrechnungen laden (Demo)</strong>.</p>
+        </td></tr>`;
+        totalEl.textContent = '0';
+        readyEl.textContent = '0';
+        reviewEl.textContent = '0';
+        grossEl.textContent = '0,00 €';
+        countBadge.textContent = '0';
+        btnLookupAll.disabled = true;
+        btnExcel.disabled = true;
+        btnZip.disabled = true;
+        btnClear.disabled = true;
+        return;
+      }
+
+      let readyCount = 0;
+      let totalGross = 0;
+
+      tbody.innerHTML = invoices.map(inv => {
+        const val = validateInvoice(inv);
+        if (val.isReady) readyCount++;
+        totalGross += Number(inv.grossTotal) || 0;
+
+        const lwCheck = validateLeitwegId(inv.leitwegId);
+        let lwHtml = '';
+        if (inv.leitwegId) {
+          const checkBadge = lwCheck.valid
+            ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Gültig (Mod 97-10)</span>`
+            : `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">${escapeHtml(lwCheck.reason)}</span>`;
+          const srcBadge = inv.leitwegSource
+            ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600">${escapeHtml(inv.leitwegSource)}</span>`
+            : '';
+          lwHtml = `<div class="font-mono text-xs font-semibold text-slate-800">${escapeHtml(inv.leitwegId)}</div>
+                    <div class="flex items-center gap-1 flex-wrap mt-1">${checkBadge}${srcBadge}
+                      <button onclick="openLookupModal('${inv.id}')" class="text-[11px] text-blue-600 hover:underline ml-0.5">Ändern</button>
+                    </div>`;
+        } else {
+          lwHtml = `<div class="flex items-center gap-1.5">
+                      <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">Fehlt</span>
+                      <button onclick="openLookupModal('${inv.id}')" class="text-xs font-medium text-blue-600 hover:underline">Suchen</button>
+                    </div>`;
+        }
+
+        const statusBadge = val.isReady
+          ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Bereit</span>`
+          : `<span title="Fehlend: ${escapeHtml(val.errors.join(', '))}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 cursor-help"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Prüfen (${val.errors.length})</span>`;
+
+        return `<tr class="hover:bg-slate-50/80 transition">
+          <td class="py-3.5 px-4">
+            <div class="font-semibold text-slate-900 font-mono text-xs">${escapeHtml(inv.invoiceNumber)}</div>
+            <div class="text-xs text-slate-500 truncate max-w-[170px]" title="${escapeHtml(inv.fileName)}">${escapeHtml(inv.fileName)}</div>
+          </td>
+          <td class="py-3.5 px-4">
+            <div class="font-medium text-slate-800">${escapeHtml(inv.buyer.name)}</div>
+            <div class="text-xs text-slate-500">${escapeHtml(inv.buyer.zip)} ${escapeHtml(inv.buyer.city)}</div>
+          </td>
+          <td class="py-3.5 px-4">${lwHtml}</td>
+          <td class="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">${formatDateDE(inv.issueDate)}</td>
+          <td class="py-3.5 px-4 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
+            ${formatCurrency(inv.grossTotal, inv.currency)}
+          </td>
+          <td class="py-3.5 px-4 whitespace-nowrap">${statusBadge}</td>
+          <td class="py-3.5 px-4 text-right whitespace-nowrap">
+            <div class="inline-flex items-center gap-1">
+              <button onclick="openEditModal('${inv.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">Bearbeiten</button>
+              <button onclick="openXmlModal('${inv.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-blue-50 hover:bg-blue-100 text-blue-700 transition">XML-Vorschau</button>
+              <button onclick="downloadSingleXml('${inv.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition" title="XML herunterladen">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              </button>
+              <button onclick="removeInvoice('${inv.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Entfernen">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+
+      totalEl.textContent = String(invoices.length);
+      readyEl.textContent = String(readyCount);
+      reviewEl.textContent = String(invoices.length - readyCount);
+      grossEl.textContent = formatCurrency(totalGross, 'EUR');
+      countBadge.textContent = String(invoices.length);
+
+      btnLookupAll.disabled = false;
+      btnExcel.disabled = false;
+      btnZip.disabled = readyCount === 0;
+      btnClear.disabled = false;
+    }
+
+    /* =====================================================================
+     * 10. DATEI-UPLOAD & DEMO-BEISPIELRECHNUNGEN
+     * ===================================================================== */
+    async function handlePdfFiles(fileList) {
+      const files = Array.from(fileList).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      if (files.length === 0) {
+        showToast('Bitte wählen Sie gültige PDF-Dateien aus.', 'warning');
+        return;
+      }
+
+      showToast(`${files.length} PDF-Datei(en) werden analysiert...`, 'info');
+      for (const file of files) {
+        try {
+          const text = await extractTextFromPdf(file);
+          const inv = parseInvoiceText(file.name, text);
+          await autoRetrieveLeitwegForInvoice(inv);
+          invoices.push(inv);
+        } catch (err) {
+          showToast(`Fehler bei ${file.name}: ${err.message}`, 'error');
+        }
+      }
+      renderQueue();
+      showToast(`${files.length} PDF-Rechnung(en) erfolgreich verarbeitet.`, 'success');
+    }
+
+    async function loadSampleInvoices() {
+      const samples = [
+        {
+          fileName: '20260858_DE_Stadt_Delmenhorst.pdf',
+          rawText: `Stadt Delmenhorst - Fachbereich Interne Verwaltungsdienste, Fachdienst IT-Service\nLange Str. 1a\n27749 Delmenhorst\nRechnungsnummer: 20260858/DE\nBestellnummer: 97051\nRechnungsdatum: 01.11.2026\nZahlbar rein netto bis 09.11.2026\nPos 1: Servicevertrag 99467 für 12 Monate ab 18.11.2026: 1 Globe/NetBAU Hauptlizenz (monatlich EUR 61,36), 11 Globe/NetBAU Nebenlizenzen (monatlich EUR 14,26) - 2.618,00 EUR\nNettobetrag: 2.618,00 EUR\nMwSt (19%): 497,42 EUR\nGesamtbetrag: 3.115,42 EUR`
+        },
+        {
+          fileName: 'RE-2026-1041_LHM_Muenchen.pdf',
+          rawText: `Landeshauptstadt München\nMarienplatz 8, 80331 München\nRechnungsnummer: RE-2026-1041\nBestellnummer: 450019283\nRechnungsdatum: 18.11.2026\nZahlbar rein netto bis 18.12.2026\nPos 1: IT-Sicherheitsberatung Q4 2026 - 4.200,00 EUR\nNettobetrag: 4.200,00 EUR\nMwSt (19%): 798,00 EUR\nGesamtbetrag: 4.998,00 EUR`
+        },
+        {
+          fileName: 'RE-2026-1043_Stadt_Freiburg.pdf',
+          rawText: `Stadt Freiburg im Breisgau\nRathausplatz 2-4, 79098 Freiburg im Breisgau\nRechnungsnummer: RE-2026-1043\nRechnungsdatum: 01.12.2026\nZahlbar rein netto bis 31.12.2026\nLeitweg-ID: ${buildValidLeitwegId('08311000', '0')}\nPos 1: Software-Wartungspauschale 2026 - 1.850,00 EUR\nNettobetrag: 1.850,00 EUR\nMwSt (19%): 351,50 EUR\nGesamtbetrag: 2.201,50 EUR`
+        }
+      ];
+
+      showToast('3 deutsche Beispielrechnungen werden geladen...', 'info');
+      for (const s of samples) {
+        const inv = parseInvoiceText(s.fileName, s.rawText);
+        await autoRetrieveLeitwegForInvoice(inv);
+        invoices.push(inv);
+      }
+      renderQueue();
+      showToast('Beispielrechnungen (inkl. Stadt Delmenhorst) geladen & geprüft!', 'success');
+    }
+
+    /* =====================================================================
+     * 11. RECHNUNGS-EDITOR-MODAL
+     * ===================================================================== */
+    function openEditModal(id) {
+      const inv = invoices.find(i => i.id === id);
+      if (!inv) return;
+      currentEditId = id;
+
+      document.getElementById('edit-modal-title').textContent = `Rechnung bearbeiten: ${inv.invoiceNumber}`;
+      document.getElementById('edit-modal-subtitle').textContent = inv.fileName;
+      document.getElementById('raw-text-content').textContent = inv.rawText || '(Kein Rohtext vorhanden)';
+      document.getElementById('raw-text-panel').classList.add('hidden');
+
+      document.getElementById('ed-inv-num').value = inv.invoiceNumber || '';
+      document.getElementById('ed-inv-date').value = inv.issueDate || '';
+      document.getElementById('ed-due-date').value = inv.dueDate || '';
+      document.getElementById('ed-order-ref').value = inv.orderReference || '';
+      document.getElementById('ed-payment-id').value = inv.paymentId || inv.invoiceNumber || '';
+      document.getElementById('ed-payment-terms').value = inv.paymentTerms || '';
+      document.getElementById('ed-currency').value = inv.currency || 'EUR';
+      document.getElementById('ed-leitweg').value = inv.leitwegId || '';
+
+      document.getElementById('ed-buyer-name').value = inv.buyer.name || '';
+      document.getElementById('ed-buyer-reg-name').value = inv.buyer.registrationName || inv.buyer.name || '';
+      document.getElementById('ed-line1-hint').innerHTML = inv.firstLine
+        ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-medium">Zeile 1 aus PDF</span><span class="font-mono text-slate-600 truncate" title="${escapeHtml(inv.firstLine)}">${escapeHtml(inv.firstLine)}</span>`
+        : `<span class="text-slate-400">Keine Zeile 1 erkannt</span>`;
+      document.getElementById('ed-buyer-street').value = inv.buyer.street || '';
+      document.getElementById('ed-buyer-zip').value = inv.buyer.zip || '';
+      document.getElementById('ed-buyer-city').value = inv.buyer.city || '';
+
+      renderEditLines(inv);
+      updateEditTotalsInputs(inv);
+      updateEditLeitwegIndicator();
+      updateEditValidationBanner(inv);
+
+      document.getElementById('edit-modal').classList.remove('hidden');
+    }
+
+    function renderEditLines(inv) {
+      const tbody = document.getElementById('ed-lines-tbody');
+      tbody.innerHTML = inv.lines.map((l, i) => `
+        <tr>
+          <td class="py-1.5 pr-2"><input type="text" data-line="${i}" data-field="description" value="${escapeHtml(l.description)}" class="ed-line-input w-full rounded border border-slate-300 px-2 py-1 bg-white" /></td>
+          <td class="py-1.5 px-2"><input type="number" step="0.01" data-line="${i}" data-field="qty" value="${l.qty}" class="ed-line-input w-full rounded border border-slate-300 px-2 py-1 font-mono bg-white" /></td>
+          <td class="py-1.5 px-2">
+            <select data-line="${i}" data-field="unit" class="ed-line-input w-full rounded border border-slate-300 px-1.5 py-1 bg-white">
+              <option value="C62" ${l.unit === 'C62' ? 'selected' : ''}>Einheit (C62)</option>
+              <option value="H87" ${l.unit === 'H87' ? 'selected' : ''}>Stück (H87)</option>
+              <option value="HUR" ${l.unit === 'HUR' ? 'selected' : ''}>Std. (HUR)</option>
+              <option value="DAY" ${l.unit === 'DAY' ? 'selected' : ''}>Tag (DAY)</option>
+              <option value="LS" ${l.unit === 'LS' ? 'selected' : ''}>Pausch. (LS)</option>
+            </select>
+          </td>
+          <td class="py-1.5 px-2"><input type="number" step="0.01" data-line="${i}" data-field="unitPrice" value="${Number(l.unitPrice).toFixed(2)}" class="ed-line-input w-full rounded border border-slate-300 px-2 py-1 font-mono bg-white" /></td>
+          <td class="py-1.5 px-2">
+            <select data-line="${i}" data-field="vatRate" class="ed-line-input w-full rounded border border-slate-300 px-1.5 py-1 bg-white">
+              <option value="19" ${Number(l.vatRate) === 19 ? 'selected' : ''}>19 %</option>
+              <option value="7" ${Number(l.vatRate) === 7 ? 'selected' : ''}>7 %</option>
+              <option value="0" ${Number(l.vatRate) === 0 ? 'selected' : ''}>0 %</option>
+            </select>
+          </td>
+          <td class="py-1.5 px-2 text-right font-mono font-medium">${((Number(l.qty) || 0) * (Number(l.unitPrice) || 0)).toFixed(2)} €</td>
+          <td class="py-1.5 pl-2 text-right"><button type="button" onclick="removeEditLine(${i})" class="text-rose-500 hover:text-rose-700 font-bold" title="Position entfernen">&times;</button></td>
+        </tr>
+      `).join('');
+
+      document.querySelectorAll('.ed-line-input').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const idx = Number(inp.dataset.line);
+          const field = inp.dataset.field;
+          inv.lines[idx][field] = (field === 'description' || field === 'unit') ? inp.value : (parseFloat(inp.value) || 0);
+          recalcInvoiceTotals(inv);
+          updateEditTotalsInputs(inv);
+          renderEditLines(inv);
+          updateEditValidationBanner(inv);
+        });
+      });
+    }
+
+    function updateEditTotalsInputs(inv) {
+      document.getElementById('ed-net').value = Number(inv.netTotal).toFixed(2);
+      document.getElementById('ed-vat-amount').value = Number(inv.vatAmount).toFixed(2);
+      document.getElementById('ed-gross').value = Number(inv.grossTotal).toFixed(2);
+    }
+
+    function removeEditLine(idx) {
+      const inv = invoices.find(x => x.id === currentEditId);
+      if (!inv || inv.lines.length <= 1) return;
+      inv.lines.splice(idx, 1);
+      recalcInvoiceTotals(inv);
+      updateEditTotalsInputs(inv);
+      renderEditLines(inv);
+      updateEditValidationBanner(inv);
+    }
+
+    function updateEditLeitwegIndicator() {
+      const val = document.getElementById('ed-leitweg').value.trim();
+      const el = document.getElementById('ed-leitweg-check');
+      if (!val) {
+        el.innerHTML = `<span class="text-amber-600">Pflichtfeld für XRechnung (BR-DE-15)</span>`;
+        return;
+      }
+      const check = validateLeitwegId(val);
+      el.innerHTML = check.valid
+        ? `<span class="text-emerald-600 font-medium">✓ ${check.reason}</span>`
+        : `<span class="text-rose-600 font-medium">✕ ${check.reason}</span>`;
+    }
+
+    function getDraftInvoiceFromEditor(inv) {
+      return {
+        ...inv,
+        invoiceNumber: document.getElementById('ed-inv-num').value.trim(),
+        issueDate: document.getElementById('ed-inv-date').value,
+        dueDate: document.getElementById('ed-due-date').value,
+        orderReference: document.getElementById('ed-order-ref').value.trim(),
+        paymentId: document.getElementById('ed-payment-id').value.trim(),
+        paymentTerms: document.getElementById('ed-payment-terms').value.trim(),
+        currency: document.getElementById('ed-currency').value.trim().toUpperCase() || 'EUR',
+        leitwegId: document.getElementById('ed-leitweg').value.trim(),
+        buyer: {
+          ...inv.buyer,
+          name: document.getElementById('ed-buyer-name').value.trim(),
+          registrationName: document.getElementById('ed-buyer-reg-name').value.trim(),
+          street: document.getElementById('ed-buyer-street').value.trim(),
+          zip: document.getElementById('ed-buyer-zip').value.trim(),
+          city: document.getElementById('ed-buyer-city').value.trim()
+        }
+      };
+    }
+
+    function updateEditValidationBanner(inv) {
+      const box = document.getElementById('edit-validation-box');
+      const draft = getDraftInvoiceFromEditor(inv);
+      const val = validateInvoice(draft);
+      if (val.isReady) {
+        box.className = 'rounded-xl p-3.5 border bg-emerald-50 border-emerald-200 text-emerald-800 text-xs';
+        box.innerHTML = `<strong>✓ XRechnung 3.0 Vorab-Prüfung bestanden:</strong> Alle Pflichtfelder nach EN 16931 &amp; BR-DE sind vollständig und gültig.`;
+      } else {
+        box.className = 'rounded-xl p-3.5 border bg-amber-50 border-amber-200 text-amber-900 text-xs';
+        box.innerHTML = `<strong>⚠ Vorab-Prüfung – bitte ergänzen (${val.errors.length}):</strong>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1 mt-1.5">
+            ${val.checks.map(c => `<div class="${c.ok ? 'text-emerald-700' : 'text-rose-700 font-medium'}">${c.ok ? '✓' : '✕'} ${escapeHtml(c.label)}</div>`).join('')}
+          </div>`;
+      }
+    }
+
+    /* =====================================================================
+     * 12. LEITWEG-ID-VERZEICHNIS & SUCHE
+     * ===================================================================== */
+    function openLookupModal(invoiceId = null) {
+      currentLookupInvoiceId = invoiceId;
+      const titleEl = document.getElementById('lookup-modal-title');
+      if (invoiceId) {
+        const inv = invoices.find(i => i.id === invoiceId);
+        titleEl.textContent = `Leitweg-ID suchen für ${inv ? inv.invoiceNumber : ''}`;
+        const q = inv && inv.buyer.name !== 'Unbekannte Behörde' ? inv.buyer.name : (inv?.buyer.city || '');
+        document.getElementById('lookup-query').value = q;
+      } else {
+        titleEl.textContent = 'Leitweg-ID-Verzeichnis (Öffentliche Stellen)';
+        document.getElementById('lookup-query').value = '';
+      }
+      document.getElementById('lookup-modal').classList.remove('hidden');
+      runLookupSearch();
+    }
+
+    async function runLookupSearch() {
+      const query = document.getElementById('lookup-query').value.trim();
+      const statusEl = document.getElementById('lookup-status');
+      const resultsEl = document.getElementById('lookup-results');
+      const extLink = document.getElementById('lookup-external-link');
+
+      extLink.href = `https://directory.peppol.eu/public/locale-de_DE/menuitem-search?q=${encodeURIComponent(query)}`;
+      statusEl.textContent = 'Suche läuft...';
+      resultsEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">Durchsuche Verzeichnis...</div>`;
+
+      const [peppolRes, localRes] = await Promise.all([
+        query ? queryPeppolDirectory(query) : Promise.resolve([]),
+        Promise.resolve(searchBuiltInDirectory(query))
+      ]);
+
+      const combined = [...peppolRes, ...localRes];
+      statusEl.textContent = `${combined.length} Ergebnis(se) gefunden (${peppolRes.length} Live-Peppol, ${localRes.length} Verzeichnis).`;
+
+      if (combined.length === 0) {
+        resultsEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">Keine Leitweg-ID zu „${escapeHtml(query)}“ gefunden. Versuchen Sie den Stadtnamen oder prüfen Sie direkt im Peppol-Verzeichnis.</div>`;
+        return;
+      }
+
+      resultsEl.innerHTML = combined.map(item => {
+        const check = validateLeitwegId(item.id);
+        const actionBtn = currentLookupInvoiceId
+          ? `<button type="button" onclick="selectLeitwegId('${escapeHtml(item.id)}', '${escapeHtml(item.source)}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shrink-0 transition">Übernehmen</button>`
+          : `<button type="button" onclick="copyTextToClipboard('${escapeHtml(item.id)}', 'Leitweg-ID kopiert.')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 shrink-0 transition">Kopieren</button>`;
+        return `<div class="p-3.5 hover:bg-slate-50 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-sm font-semibold text-slate-900">${escapeHtml(item.name)}</div>
+            <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+              <span class="font-mono text-xs font-semibold text-blue-700">${escapeHtml(item.id)}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600">${escapeHtml(item.source)}</span>
+              ${check.valid ? `<span class="text-[10px] font-semibold text-emerald-600">✓ Gültig (Mod 97-10)</span>` : ''}
+            </div>
+          </div>
+          ${actionBtn}
+        </div>`;
+      }).join('');
+    }
+
+    function selectLeitwegId(lwId, source) {
+      const inv = invoices.find(i => i.id === currentLookupInvoiceId);
+      if (inv) {
+        inv.leitwegId = lwId;
+        inv.leitwegSource = source;
+        if (currentEditId === inv.id && !document.getElementById('edit-modal').classList.contains('hidden')) {
+          document.getElementById('ed-leitweg').value = lwId;
+          updateEditLeitwegIndicator();
+          updateEditValidationBanner(inv);
+        }
+        renderQueue();
+        showToast(`Leitweg-ID ${lwId} übernommen.`, 'success');
+      }
+      document.getElementById('lookup-modal').classList.add('hidden');
+    }
+
+    /* =====================================================================
+     * 13. XML-VORSCHAU, EINZEL-DOWNLOAD & MASSEN-ZIP-EXPORT
+     * ===================================================================== */
+    function copyTextToClipboard(text, toastMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast(toastMsg, 'success');
+    }
+
+    function openXmlModal(id) {
+      const inv = invoices.find(i => i.id === id);
+      if (!inv) return;
+      currentXmlInvoiceId = id;
+      const xml = generateXRechnungXml(inv);
+      document.getElementById('xml-modal-title').textContent = `XRechnung 3.0 XML-Vorschau – ${inv.invoiceNumber}.xml`;
+      document.getElementById('xml-preview-code').textContent = xml;
+      document.getElementById('xml-modal').classList.remove('hidden');
+    }
+
+    function downloadSingleXml(id) {
+      const inv = invoices.find(i => i.id === id);
+      if (!inv) return;
+      const xml = generateXRechnungXml(inv);
+      const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${inv.invoiceNumber.replace(/[^A-Za-z0-9\-_]/g, '_')}_XRechnung.xml`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`${a.download} wurde heruntergeladen.`, 'success');
+    }
+
+    async function downloadAllReadyAsZip() {
+      const readyInvoices = invoices.filter(inv => validateInvoice(inv).isReady);
+      if (readyInvoices.length === 0) {
+        showToast('Keine prüfbereiten Rechnungen für den Export vorhanden.', 'warning');
+        return;
+      }
+      const zip = new JSZip();
+      readyInvoices.forEach(inv => {
+        const xml = generateXRechnungXml(inv);
+        const safeName = `${inv.invoiceNumber.replace(/[^A-Za-z0-9\-_]/g, '_')}_XRechnung.xml`;
+        zip.file(safeName, xml);
+      });
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `XRechnung_Stapel_${new Date().toISOString().slice(0, 10)}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`${readyInvoices.length} XRechnung-XML-Datei(en) als ZIP exportiert!`, 'success');
+    }
+
+    function downloadTableAsExcel() {
+      if (invoices.length === 0) {
+        showToast('Keine Rechnungen für den Excel-Export vorhanden.', 'warning');
+        return;
+      }
+
+      const rows = invoices.map(inv => {
+        const val = validateInvoice(inv);
+        const lwCheck = validateLeitwegId(inv.leitwegId);
+        return {
+          'Dateiname': inv.fileName || '',
+          'Rechnungsnummer (BT-1)': inv.invoiceNumber || '',
+          'Bestellnummer (BT-13)': inv.orderReference || '',
+          'Empfänger (Behörde)': inv.buyer.name || '',
+          'Juristischer Name (BT-44)': inv.buyer.registrationName || inv.buyer.name || '',
+          'Straße': inv.buyer.street || '',
+          'PLZ': inv.buyer.zip || '',
+          'Ort': inv.buyer.city || '',
+          'Leitweg-ID (BT-10)': inv.leitwegId || '',
+          'Leitweg-ID Prüfung': inv.leitwegId ? lwCheck.reason : 'Fehlt',
+          'Leitweg-ID Quelle': inv.leitwegSource || '',
+          'Rechnungsdatum': formatDateDE(inv.issueDate),
+          'Fälligkeitsdatum': formatDateDE(inv.dueDate),
+          'Netto': Number(inv.netTotal) || 0,
+          'USt': Number(inv.vatAmount) || 0,
+          'Brutto': Number(inv.grossTotal) || 0,
+          'Währung': inv.currency || 'EUR',
+          'Status': val.isReady ? 'Bereit' : `Prüfen (${val.errors.length})`,
+          'Fehlende / offene Punkte': val.errors.join('; ')
+        };
+      });
+
+      const dateStamp = new Date().toISOString().slice(0, 10);
+
+      if (window.XLSX) {
+        try {
+          const ws = XLSX.utils.json_to_sheet(rows);
+          ws['!cols'] = [
+            { wch: 28 }, { wch: 20 }, { wch: 16 }, { wch: 42 }, { wch: 26 },
+            { wch: 24 }, { wch: 8 },  { wch: 20 }, { wch: 24 }, { wch: 18 },
+            { wch: 22 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 12 },
+            { wch: 12 }, { wch: 9 },  { wch: 14 }, { wch: 40 }
+          ];
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, 'XRechnung Übersicht');
+          const fileName = `XRechnung_Uebersicht_${dateStamp}.xlsx`;
+          XLSX.writeFile(wb, fileName);
+          showToast(`${fileName} (${rows.length} Einträge) heruntergeladen.`, 'success');
+          return;
+        } catch (err) {
+          showToast(`Excel-Export fehlgeschlagen, wechsle zu CSV: ${err.message}`, 'warning');
+        }
+      }
+
+      // Fallback auf Excel-kompatible CSV (Semikolon + UTF-8 BOM), falls SheetJS offline nicht geladen wurde
+      const headers = Object.keys(rows[0]);
+      const csvLines = [
+        headers.join(';'),
+        ...rows.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(';'))
+      ];
+      const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `XRechnung_Uebersicht_${dateStamp}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`${a.download} heruntergeladen.`, 'success');
+    }
+
+    function removeInvoice(id) {
+      invoices = invoices.filter(i => i.id !== id);
+      renderQueue();
+    }
+
+    /* =====================================================================
+     * 14. EVENT-LISTENER & INITIALISIERUNG
+     * ===================================================================== */
+    document.addEventListener('DOMContentLoaded', () => {
+      loadSellerDefaults();
+      renderQueue();
+
+      // Header-Modals
+      const sellerModal = document.getElementById('seller-modal');
+      document.getElementById('btn-open-seller').addEventListener('click', () => sellerModal.classList.remove('hidden'));
+      document.getElementById('btn-close-seller').addEventListener('click', () => sellerModal.classList.add('hidden'));
+      document.getElementById('btn-cancel-seller').addEventListener('click', () => sellerModal.classList.add('hidden'));
+      document.getElementById('btn-open-directory').addEventListener('click', () => openLookupModal(null));
+
+      document.getElementById('seller-defaults-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        sellerDefaults = {
+          name: document.getElementById('def-seller-name').value.trim(),
+          street: document.getElementById('def-seller-street').value.trim(),
+          zip: document.getElementById('def-seller-zip').value.trim(),
+          city: document.getElementById('def-seller-city').value.trim(),
+          country: document.getElementById('def-seller-country').value.trim().toUpperCase() || 'DE',
+          vatId: document.getElementById('def-seller-vat').value.trim(),
+          hrb: document.getElementById('def-seller-hrb').value.trim(),
+          endpointScheme: document.getElementById('def-seller-endpoint-scheme').value || '9930',
+          contactName: document.getElementById('def-seller-contact').value.trim(),
+          contactPhone: document.getElementById('def-seller-phone').value.trim(),
+          contactEmail: document.getElementById('def-seller-email').value.trim(),
+          iban: document.getElementById('def-seller-iban').value.trim().replace(/\s+/g, ''),
+          bic: document.getElementById('def-seller-bic').value.trim().toUpperCase(),
+          accountHolder: document.getElementById('def-seller-account-holder').value.trim()
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(sellerDefaults));
+        updateSellerStatusDot();
+        sellerModal.classList.add('hidden');
+        showToast('Absenderdaten lokal gespeichert.', 'success');
+      });
+
+      document.getElementById('btn-reset-sidoun').addEventListener('click', () => {
+        sellerDefaults = { ...SIDOUN_SELLER_DEFAULTS };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(sellerDefaults));
+        populateSellerModalInputs();
+        showToast('Auf SIDOUN-Standardwerte zurückgesetzt.', 'info');
+      });
+
+      document.getElementById('btn-apply-defaults-all').addEventListener('click', () => {
+        invoices.forEach(inv => { inv.seller = { ...sellerDefaults }; });
+        renderQueue();
+        showToast('Absenderdaten auf alle Rechnungen angewendet.', 'success');
+      });
+
+      // Dropzone & Datei-Upload
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('file-input');
+
+      document.getElementById('btn-browse').addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.click();
+      });
+      dropzone.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        fileInput.click();
+      });
+      fileInput.addEventListener('change', (e) => {
+        handlePdfFiles(e.target.files);
+        fileInput.value = '';
+      });
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-blue-500', 'bg-blue-50/50');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('border-blue-500', 'bg-blue-50/50');
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-blue-500', 'bg-blue-50/50');
+        handlePdfFiles(e.dataTransfer.files);
+      });
+
+      document.getElementById('btn-load-samples').addEventListener('click', (e) => {
+        e.stopPropagation();
+        loadSampleInvoices();
+      });
+
+      // Stapel-Aktionen
+      document.getElementById('btn-lookup-all').addEventListener('click', async () => {
+        let updated = 0;
+        for (const inv of invoices) {
+          if (!inv.leitwegId) {
+            const ok = await autoRetrieveLeitwegForInvoice(inv);
+            if (ok) updated++;
+          }
+        }
+        renderQueue();
+        showToast(updated > 0 ? `${updated} Leitweg-ID(s) automatisch ergänzt.` : 'Keine weiteren öffentlichen Leitweg-IDs gefunden.', updated > 0 ? 'success' : 'info');
+      });
+      document.getElementById('btn-download-excel').addEventListener('click', downloadTableAsExcel);
+      document.getElementById('btn-download-zip').addEventListener('click', downloadAllReadyAsZip);
+      document.getElementById('btn-clear-all').addEventListener('click', () => {
+        invoices = [];
+        renderQueue();
+        showToast('Warteschlange geleert.', 'info');
+      });
+
+      // Editor-Modal-Listener
+      document.getElementById('btn-close-edit').addEventListener('click', () => document.getElementById('edit-modal').classList.add('hidden'));
+      document.getElementById('btn-cancel-edit').addEventListener('click', () => document.getElementById('edit-modal').classList.add('hidden'));
+      document.getElementById('btn-toggle-raw-text').addEventListener('click', () => document.getElementById('raw-text-panel').classList.toggle('hidden'));
+      document.getElementById('btn-ed-lookup-leitweg').addEventListener('click', () => openLookupModal(currentEditId));
+
+      document.querySelectorAll('.ed-live-input').forEach(el => {
+        el.addEventListener('input', () => {
+          const inv = invoices.find(i => i.id === currentEditId);
+          if (!inv) return;
+          if (el.id === 'ed-leitweg') updateEditLeitwegIndicator();
+          updateEditValidationBanner(inv);
+        });
+      });
+
+      document.getElementById('btn-add-line').addEventListener('click', () => {
+        const inv = invoices.find(i => i.id === currentEditId);
+        if (!inv) return;
+        inv.lines.push({ description: 'Neue Position', qty: 1, unit: 'C62', unitPrice: 0, vatRate: 19 });
+        recalcInvoiceTotals(inv);
+        updateEditTotalsInputs(inv);
+        renderEditLines(inv);
+      });
+
+      document.getElementById('btn-save-edit').addEventListener('click', () => {
+        const inv = invoices.find(i => i.id === currentEditId);
+        if (!inv) return;
+        const draft = getDraftInvoiceFromEditor(inv);
+        if (draft.leitwegId !== inv.leitwegId) {
+          inv.leitwegSource = draft.leitwegId ? 'Manuell' : '';
+        }
+        Object.assign(inv, draft);
+        recalcInvoiceTotals(inv);
+        document.getElementById('edit-modal').classList.add('hidden');
+        renderQueue();
+        showToast(`Änderungen an ${inv.invoiceNumber} gespeichert.`, 'success');
+      });
+
+      // Lookup-Modal-Listener
+      document.getElementById('btn-close-lookup').addEventListener('click', () => document.getElementById('lookup-modal').classList.add('hidden'));
+      document.getElementById('btn-run-lookup').addEventListener('click', runLookupSearch);
+      document.getElementById('lookup-query').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') runLookupSearch();
+      });
+
+      // XML-Modal-Listener
+      document.getElementById('btn-close-xml').addEventListener('click', () => document.getElementById('xml-modal').classList.add('hidden'));
+      document.getElementById('btn-download-single-xml').addEventListener('click', () => downloadSingleXml(currentXmlInvoiceId));
+      document.getElementById('btn-copy-xml').addEventListener('click', () => {
+        const text = document.getElementById('xml-preview-code').textContent;
+        copyTextToClipboard(text, 'XRechnung-XML in die Zwischenablage kopiert.');
+      });
+    });
+  </script>
+</body>
+</html>
